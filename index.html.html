@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>conti瓊斯盃pos</title>
+    <script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #e5ded5; }
+        .bg-nook-main { background-color: #f7f3ee; }
+        .bg-nook-card { background-color: #ffffff; }
+    </style>
+</head>
+<body class="font-sans antialiased text-[#5a4d41] flex flex-col h-screen overflow-hidden select-none">
+    <div id="app" class="flex flex-col h-full max-w-[1280px] mx-auto w-full p-3 gap-3">
+
+        <!-- 頂部標題與主選單切換 -->
+        <header class="bg-nook-main rounded-2xl p-3 shadow-sm border border-[#e2d8cd] flex justify-between items-center">
+            <div class="font-bold text-base tracking-widest text-[#7d6e63]">
+                🧸 conti瓊斯盃pos
+            </div>
+            <div class="flex gap-2">
+                <button @click="currentView = 'pos'" :class="currentView === 'pos' ? 'bg-[#7d6e63] text-white' : 'bg-[#e9e2d9] text-[#6b5b50]'" class="px-4 py-2 rounded-xl text-sm font-bold transition">🛒 快速收銀</button>
+                <button @click="currentView = 'manage'" :class="currentView === 'manage' ? 'bg-[#7d6e63] text-white' : 'bg-[#e9e2d9] text-[#6b5b50]'" class="px-4 py-2 rounded-xl text-sm font-bold transition">📊 商品管理</button>
+                <button @click="currentView = 'history'" :class="currentView === 'history' ? 'bg-[#7d6e63] text-white' : 'bg-[#e9e2d9] text-[#6b5b50]'" class="px-4 py-2 rounded-xl text-sm font-bold transition">📦 歷史紀錄 / 統計</button>
+            </div>
+        </header>
+
+        <!-- ================= 畫面 A：快速收銀台 ================= -->
+        <div v-if="currentView === 'pos'" class="flex-1 flex gap-3 overflow-hidden">
+            <!-- 左側：商品展示區（含分類） -->
+            <div class="w-7/12 bg-nook-main rounded-2xl p-4 border border-[#e2d8cd] flex flex-col overflow-hidden gap-3">
+                <!-- 分類橫向導覽列（與商品清單同寬） -->
+                <div class="flex gap-2 overflow-x-auto pb-1 shrink-0">
+                    <button v-for="cat in categories" :key="cat.id" 
+                        @click="activeCategory = cat.id"
+                        :class="activeCategory === cat.id ? 'bg-[#7d6e63] text-white shadow' : 'bg-[#e9e2d9] text-[#6b5b50] hover:bg-[#dfd7cc]'"
+                        class="px-5 py-2 rounded-xl text-base font-bold whitespace-nowrap transition">
+                        {{ cat.name }}
+                    </button>
+                </div>
+
+                <!-- 商品展示區 -->
+                <div class="flex-1 flex flex-col overflow-hidden">
+                    <div class="font-bold text-lg mb-2 text-[#5a4d41] flex justify-between items-center shrink-0">
+                        <span>{{ currentCategoryName }}</span>
+                        <span class="text-xs text-[#8c7a6b] font-normal">點擊商品直接加入清單</span>
+                    </div>
+
+                    <div class="flex-1 overflow-y-auto grid grid-cols-4 gap-3 pr-1">
+                        <div v-if="currentProducts.length === 0" class="col-span-4 h-full flex items-center justify-center text-sm text-[#a69688]">
+                            此分類目前無商品
+                        </div>
+                        <button v-for="item in currentProducts" :key="item.id" 
+                            @click="addToCart(item)"
+                            class="bg-white p-3 rounded-xl border border-[#ede5dd] hover:border-[#b5a495] hover:shadow-sm text-left flex flex-col justify-between h-28 transition active:scale-95">
+                            <div>
+                                <div class="text-[11px] text-[#8c7a6b] font-semibold">{{ item.code }}</div>
+                                <div class="text-lg font-semibold text-[#4a3f35] line-clamp-2 mt-1 leading-tight">{{ item.name }}</div>
+                            </div>
+                            <div class="text-lg font-bold text-[#4a3f35]">${{ item.price }}</div>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右側：當前結帳與明細區（上移放大） -->
+            <div class="w-5/12 bg-nook-main rounded-2xl p-4 border border-[#e2d8cd] flex flex-col justify-between">
+                <div class="flex flex-col h-1/2 overflow-hidden">
+                    <div class="font-bold text-base mb-2 text-[#5a4d41] flex items-center justify-between border-b border-[#e2d8cd] pb-1">
+                        <span>🛒 當前清單</span>
+                        <span class="text-xs text-red-400 cursor-pointer hover:underline" @click="clearCart">清空</span>
+                    </div>
+                    
+                    <div class="flex-1 overflow-y-auto space-y-2 pr-1">
+                        <div v-if="cart.length === 0" class="h-full flex items-center justify-center text-sm text-[#a69688]">
+                            尚未選擇商品
+                        </div>
+                        <div v-for="(item, idx) in cart" :key="idx" class="bg-white px-3.5 py-3 rounded-xl border border-[#ede5dd] flex justify-between items-center text-base">
+                            <div class="flex-1 truncate pr-2 flex items-baseline gap-2">
+                                <span class="text-xs text-[#8c7a6b] font-semibold shrink-0">{{ item.code }}</span>
+                                <span class="font-semibold text-[#4a3f35] text-lg truncate">{{ item.name }}</span>
+                            </div>
+                            <div class="flex items-center gap-3 shrink-0">
+                                <span class="font-bold text-[#4a3f35] text-lg"> * {{ item.quantity }} &nbsp;${{ item.price * item.quantity }}</span>
+                                <button @click="removeFromCart(idx)" class="text-red-400 font-bold hover:text-red-600 px-1 text-lg">×</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex flex-col gap-2 pt-2 border-t border-[#e2d8cd]">
+                    <div class="bg-white border border-[#ede5dd] rounded-xl p-2.5 flex justify-between items-center text-base">
+                        <span class="text-[#8c7a6b] text-sm">折扣 (減價)</span>
+                        <input v-model.number="discount" type="number" placeholder="0" class="w-24 text-right font-bold text-[#4a3f35] text-base focus:outline-none">
+                    </div>
+
+                    <div class="bg-white border border-[#ede5dd] rounded-xl p-3 flex justify-between items-center">
+                        <span class="text-sm text-[#8c7a6b]">應付總額</span>
+                        <span class="text-3xl font-black text-[#c25e38]">${{ finalTotal }}</span>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2">
+                        <button @click="payType = '現金'" :class="payType === '現金' ? 'bg-[#7d6e63] text-white border-[#7d6e63]' : 'bg-white text-[#5a4d41] border-[#ede5dd]'" class="py-2.5 rounded-xl border font-bold text-sm transition shadow-sm">💵 現金</button>
+                        <button @click="payType = 'Line Pay'" :class="payType === 'Line Pay' ? 'bg-[#7d6e63] text-white border-[#7d6e63]' : 'bg-white text-[#5a4d41] border-[#ede5dd]'" class="py-2.5 rounded-xl border font-bold text-sm transition shadow-sm">🟢 Line Pay</button>
+                    </div>
+
+                    <div v-if="payType === '現金'" class="grid grid-cols-2 gap-2 bg-white border border-[#ede5dd] rounded-xl p-2.5 text-sm items-center">
+                        <div>
+                            <span class="text-[#8c7a6b] block mb-0.5 text-xs">實收金額</span>
+                            <input v-model.number="cashReceived" type="number" placeholder="輸入金額" class="w-full font-bold text-base text-[#4a3f35] focus:outline-none border-b border-gray-200">
+                        </div>
+                        <div class="text-right">
+                            <span class="text-[#8c7a6b] block mb-0.5 text-xs">找零</span>
+                            <span class="text-xl font-black text-emerald-600">${{ changeAmount }}</span>
+                        </div>
+                    </div>
+
+                    <!-- 備註欄 -->
+                    <div>
+                        <input v-model="orderNote" type="text" placeholder="訂單備註（例如：統編、活動配合）" class="w-full p-3 bg-white border border-[#ede5dd] rounded-xl text-sm text-[#4a3f35] focus:outline-none">
+                    </div>
+
+                    <button @click="checkout" :disabled="cart.length === 0" class="w-full py-3.5 bg-[#7d6e63] hover:bg-[#6b5b50] disabled:bg-[#dcd2c7] text-white font-bold rounded-xl transition text-base shadow">
+                        確認結帳
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= 畫面 B：商品管理 ================= -->
+        <div v-if="currentView === 'manage'" class="flex-1 bg-nook-main rounded-2xl p-5 border border-[#e2d8cd] flex flex-col overflow-hidden">
+            <div class="flex justify-between items-center mb-4 border-b border-[#e2d8cd] pb-3">
+                <div class="flex items-center gap-3">
+                    <h3 class="font-bold text-lg text-[#5a4d41]">📊 商品管理</h3>
+                    <span class="text-xs text-[#8c7a6b]">修改完資料後，請點擊右側儲存按鈕以同步至收銀台</span>
+                </div>
+                <div class="flex gap-2">
+                    <button @click="saveData" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold shadow transition">💾 儲存所有變更</button>
+                    <button @click="openAddProductModal" class="px-4 py-2 bg-[#7d6e63] text-white rounded-xl text-sm font-bold hover:bg-[#6b5b50] shadow">＋ 新增商品</button>
+                </div>
+            </div>
+
+            <div class="flex-1 overflow-y-auto bg-white rounded-xl border border-[#ede5dd] shadow-sm">
+                <table class="w-full text-left text-sm">
+                    <thead class="bg-[#f7f3ee] text-[#8c7a6b] border-b border-[#ede5dd] sticky top-0 z-10">
+                        <tr>
+                            <th class="p-3">編號</th>
+                            <th class="p-3">商品名稱</th>
+                            <th class="p-3">分類</th>
+                            <th class="p-3">單價 ($)</th>
+                            <th class="p-3 text-center">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-[#ede5dd]">
+                        <tr v-for="product in products" :key="product.id" class="hover:bg-[#faf8f5]">
+                            <td class="p-3 font-semibold text-[#8c7a6b] text-xs"><input v-model="product.code" class="w-16 bg-transparent border-b border-transparent focus:border-[#7d6e63] focus:outline-none"></td>
+                            <td class="p-3 font-semibold text-[#4a3f35] text-lg"><input v-model="product.name" class="w-full bg-transparent border-b border-transparent focus:border-[#7d6e63] focus:outline-none"></td>
+                            <td class="p-3">
+                                <select v-model="product.categoryId" class="bg-[#f7f3ee] p-1.5 rounded border border-[#ede5dd] text-sm">
+                                    <option v-for="cat in categories" :key="cat.id" :value="cat.id">{{ cat.name }}</option>
+                                </select>
+                            </td>
+                            <td class="p-3"><input v-model.number="product.price" type="number" class="w-24 bg-transparent border-b border-transparent focus:border-[#7d6e63] focus:outline-none font-bold text-[#c25e38] text-lg"></td>
+                            <td class="p-3 text-center">
+                                <button @click="deleteProduct(product.id)" class="text-red-400 hover:text-red-600 font-bold px-2 py-1 text-sm">刪除</button>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- ================= 畫面 C：歷史紀錄與統計 ================= -->
+        <div v-if="currentView === 'history'" class="flex-1 bg-nook-main rounded-2xl p-5 border border-[#e2d8cd] flex flex-col overflow-hidden">
+            <div class="flex justify-between items-center mb-3 border-b border-[#e2d8cd] pb-3">
+                <h3 class="font-bold text-lg text-[#5a4d41]">📦 歷史訂單紀錄與銷售統計</h3>
+                <div class="flex items-center gap-2 text-sm">
+                    <span class="text-[#8c7a6b]">選擇查看日期：</span>
+                    <input v-model="selectedDate" type="date" class="p-2 bg-white border border-[#ede5dd] rounded-xl text-[#5a4d41] font-bold text-sm focus:outline-none">
+                </div>
+            </div>
+            
+            <div class="grid grid-cols-3 gap-3 mb-3">
+                <div class="bg-white p-4 rounded-xl border border-[#ede5dd] shadow-sm">
+                    <span class="text-xs text-[#8c7a6b]">{{ selectedDate }} 總營業額</span>
+                    <div class="text-2xl font-black text-[#c25e38] mt-1">${{ selectedDateRevenue }}</div>
+                </div>
+                <div class="bg-white p-4 rounded-xl border border-[#ede5dd] shadow-sm">
+                    <span class="text-xs text-[#8c7a6b]">{{ selectedDate }} 現金總額</span>
+                    <div class="text-2xl font-black text-[#5a4d41] mt-1">${{ selectedDateCashRevenue }}</div>
+                </div>
+                <div class="bg-white p-4 rounded-xl border border-[#ede5dd] shadow-sm">
+                    <span class="text-xs text-[#8c7a6b]">{{ selectedDate }} Line Pay總額</span>
+                    <div class="text-2xl font-black text-emerald-600 mt-1">${{ selectedDateLinePayRevenue }}</div>
+                </div>
+            </div>
+
+            <!-- 單品項售出數量統計區塊 (可隱藏顯示，依貨號排列) -->
+            <div class="bg-white p-3 rounded-xl border border-[#ede5dd] shadow-sm mb-3">
+                <div class="flex justify-between items-center mb-2">
+                    <div class="font-bold text-sm text-[#5a4d41]">📊 {{ selectedDate }} 單品項售出數量統計 (依貨號)</div>
+                    <button @click="showItemStats = !showItemStats" class="text-xs text-[#7d6e63] font-bold hover:underline bg-[#f7f3ee] px-2.5 py-1 rounded-lg">
+                        {{ showItemStats ? '▲ 隱藏統計' : '▼ 顯示統計' }}
+                    </button>
+                </div>
+                <div v-if="showItemStats" class="max-h-36 overflow-y-auto pr-2">
+                    <div v-if="sortedItemCounts.length === 0" class="text-sm text-gray-400 py-1">本日尚無售出任何品項</div>
+                    <div v-else class="grid grid-cols-3 gap-2">
+                        <div v-for="item in sortedItemCounts" :key="item.code" class="bg-[#f7f3ee] p-2 rounded-lg text-xs flex justify-between items-center">
+                            <span class="font-medium text-[#4a3f35] truncate pr-1">
+                                <span class="text-[#8c7a6b] font-semibold mr-1">[{{ item.code }}]</span>{{ item.name }}
+                            </span>
+                            <span class="font-bold text-[#c25e38] shrink-0">x {{ item.qty }}</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex-1 overflow-y-auto space-y-2.5 pr-1">
+                <div v-if="filteredOrders.length === 0" class="text-center py-12 text-sm text-gray-400">{{ selectedDate }} 尚無交易紀錄</div>
+                <div v-for="ord in filteredOrders" :key="ord.id" class="border border-[#ede5dd] rounded-xl p-3.5 text-sm flex flex-col gap-2 bg-white shadow-sm">
+                    <div class="flex justify-between items-center font-bold text-[#5a4d41] border-b border-gray-100 pb-1.5">
+                        <span class="text-base">#{{ ord.id }} <span class="text-xs text-gray-400">({{ ord.date }} {{ ord.time }})</span></span>
+                        <div class="flex items-center gap-3">
+                            <span class="bg-[#f7f3ee] px-2.5 py-1 rounded text-xs">{{ ord.payType }}</span>
+                            <span class="text-[#c25e38] text-base">${{ ord.total }}</span>
+                            <button @click="ord.showDetails = !ord.showDetails" class="text-xs text-[#7d6e63] font-bold bg-[#f7f3ee] px-2 py-1 rounded">
+                                {{ ord.showDetails ? '隱藏明細' : '顯示明細' }}
+                            </button>
+                            <button @click="deleteOrder(ord.id)" class="text-red-400 hover:text-red-600 ml-1 font-bold px-1 text-sm">刪除</button>
+                        </div>
+                    </div>
+                    <div v-if="ord.showDetails" class="text-gray-700 space-y-1 pt-1">
+                        <div v-for="i in ord.items" :key="i.code" class="flex justify-between">
+                            <span><span class="text-xs text-[#8c7a6b] font-semibold">{{ i.code }}</span> <span class="font-medium text-base ml-1">{{ i.name }}</span> * {{ i.quantity }}</span>
+                            <span class="font-semibold text-base">${{ i.price * i.quantity }}</span>
+                        </div>
+                    </div>
+                    <div v-if="ord.note && ord.showDetails" class="text-xs text-gray-500 bg-gray-50 p-1.5 rounded mt-1">
+                        備註：{{ ord.note }}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 新增商品彈跳視窗 -->
+        <div v-if="showAddModal" class="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
+            <div class="bg-white rounded-2xl w-full max-w-md p-5 shadow-xl flex flex-col gap-3">
+                <div class="flex justify-between items-center border-b pb-2">
+                    <h3 class="font-bold text-lg text-[#5a4d41]">➕ 新增商品</h3>
+                    <button @click="showAddModal = false" class="text-gray-400 hover:text-gray-600 font-bold text-xl">×</button>
+                </div>
+                <div class="space-y-3 text-sm">
+                    <div>
+                        <label class="text-[#8c7a6b] block mb-1">商品編號 (例如: A20)</label>
+                        <input v-model="newProd.code" type="text" class="w-full p-2.5 border rounded-xl bg-[#faf8f5] text-base focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="text-[#8c7a6b] block mb-1">商品名稱</label>
+                        <input v-model="newProd.name" type="text" class="w-full p-2.5 border rounded-xl bg-[#faf8f5] text-base focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="text-[#8c7a6b] block mb-1">單價</label>
+                        <input v-model.number="newProd.price" type="number" class="w-full p-2.5 border rounded-xl bg-[#faf8f5] text-base focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="text-[#8c7a6b] block mb-1">所屬分類</label>
+                        <select v-model="newProd.categoryId" class="w-full p-2.5 border rounded-xl bg-[#faf8f5] text-base focus:outline-none">
+                            <option v-for="cat in categories" :key="cat.id" :value="cat.id">{{ cat.name }}</option>
+                        </select>
+                    </div>
+                </div>
+                <button @click="addNewProduct" class="w-full py-3 bg-[#7d6e63] text-white font-bold rounded-xl text-sm mt-2">確認新增</button>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        const { createApp, ref, computed, onMounted } = Vue;
+
+        createApp({
+            setup() {
+                const currentView = ref('pos');
+                const activeCategory = ref('group');
+                const payType = ref('現金');
+                const discount = ref(0);
+                const cashReceived = ref(null);
+                const orderNote = ref('');
+                const showAddModal = ref(false);
+                const showItemStats = ref(true);
+
+                const getTodayStr = () => {
+                    const d = new Date();
+                    return d.toISOString().split('T')[0];
+                };
+                const selectedDate = ref(getTodayStr());
+
+                const categories = ref([
+                    { id: 'group', name: 'A套組' },
+                    { id: 'retail', name: 'B零售' },
+                    { id: 'staff', name: 'C員工價' },
+                    { id: 'gift', name: 'D贈送' },
+                    { id: 'other', name: 'E其他' },
+                ]);
+
+                // 商品清單
+                const products = ref([
+                    // A套組
+                    { id: 1, categoryId: 'group', code: 'A01', name: '小球多多組(三顆小球)', price: 1250 },
+                    { id: 2, categoryId: 'group', code: 'A02', name: '1號小球組-粉藍', price: 650 },
+                    { id: 3, categoryId: 'group', code: 'A03', name: '1號小球組-米藍', price: 650 },
+                    { id: 4, categoryId: 'group', code: 'A04', name: '1號小球組-紅藍白', price: 650 },
+                    { id: 5, categoryId: 'group', code: 'A05', name: '7號大球組-紅藍白', price: 850 },
+                    { id: 6, categoryId: 'group', code: 'A11', name: '套-真皮鑰匙圈-棕', price: 0 },
+                    { id: 7, categoryId: 'group', code: 'A12', name: '套-真皮鑰匙圈-藍', price: 0 },
+                    { id: 8, categoryId: 'group', code: 'A13', name: '套-真皮鑰匙圈-灰', price: 0 },
+                    { id: 9, categoryId: 'group', code: 'A14', name: '套-真皮零錢包', price: 0 },
+                    { id: 10, categoryId: 'group', code: 'A15', name: '套-毛巾', price: 0 },
+                    { id: 11, categoryId: 'group', code: 'A16', name: '套-運動襪_XS', price: 0 },
+                    { id: 12, categoryId: 'group', code: 'A17', name: '套-運動襪_S', price: 0 },
+                    { id: 13, categoryId: 'group', code: 'A18', name: '套-運動襪_M', price: 0 },
+                    { id: 14, categoryId: 'group', code: 'A19', name: '套-運動襪_L', price: 0 },
+
+                    // B零售
+                    { id: 15, categoryId: 'retail', code: 'B01', name: 'B7000PRO', price: 2980 },
+                    { id: 16, categoryId: 'retail', code: 'B02', name: 'B7000SUPER', price: 2980 },
+                    { id: 17, categoryId: 'retail', code: 'B03', name: '加購價_毛巾', price: 150 },
+                    { id: 18, categoryId: 'retail', code: 'B04', name: '加購價_運動襪_XS', price: 150 },
+                    { id: 19, categoryId: 'retail', code: 'B05', name: '加購價_運動襪_S', price: 150 },
+                    { id: 20, categoryId: 'retail', code: 'B06', name: '加購價_運動襪_M', price: 150 },
+                    { id: 21, categoryId: 'retail', code: 'B07', name: '加購價_運動襪_L', price: 150 },
+                    { id: 22, categoryId: 'retail', code: 'B08', name: '瓊斯盃7號球', price: 720 },
+                    { id: 23, categoryId: 'retail', code: 'B09', name: '瓊斯盃1號球_粉藍', price: 480 },
+                    { id: 24, categoryId: 'retail', code: 'B10', name: '瓊斯盃1號球_米藍', price: 480 },
+                    { id: 25, categoryId: 'retail', code: 'B11', name: '瓊斯盃1號球_紅藍白', price: 480 },
+                    { id: 26, categoryId: 'retail', code: 'B12', name: 'B1000PRO', price: 599 },
+                    { id: 27, categoryId: 'retail', code: 'B13', name: '足弓襪_S', price: 329 },
+                    { id: 28, categoryId: 'retail', code: 'B14', name: '足弓襪_M', price: 329 },
+                    { id: 29, categoryId: 'retail', code: 'B15', name: '足弓襪_L', price: 329 },
+                    { id: 30, categoryId: 'retail', code: 'B16', name: '(3入)足弓襪_S', price: 799 },
+                    { id: 31, categoryId: 'retail', code: 'B17', name: '(3入)足弓襪_M', price: 799 },
+                    { id: 32, categoryId: 'retail', code: 'B18', name: '(3入)足弓襪_L', price: 799 },
+                    { id: 33, categoryId: 'retail', code: 'B19', name: '運動襪_XS', price: 299 },
+                    { id: 34, categoryId: 'retail', code: 'B20', name: '運動襪_S', price: 299 },
+                    { id: 35, categoryId: 'retail', code: 'B21', name: '運動襪_M', price: 299 },
+                    { id: 36, categoryId: 'retail', code: 'B22', name: '運動襪_L', price: 299 },
+                    { id: 37, categoryId: 'retail', code: 'B23', name: '真皮鑰匙圈-棕', price: 299 },
+                    { id: 38, categoryId: 'retail', code: 'B24', name: '真皮鑰匙圈-藍', price: 299 },
+                    { id: 39, categoryId: 'retail', code: 'B25', name: '真皮鑰匙圈-灰', price: 299 },
+                    { id: 40, categoryId: 'retail', code: 'B26', name: '真皮零錢包', price: 299 },
+                    { id: 41, categoryId: 'retail', code: 'B27', name: '毛巾', price: 299 },
+                    { id: 42, categoryId: 'retail', code: 'B28', name: '壓克力收納盒', price: 480 },
+                    { id: 43, categoryId: 'retail', code: 'B29', name: '小球座', price: 50 },
+
+                    // C員工價
+                    { id: 44, categoryId: 'staff', code: 'B01', name: 'B7000PRO', price: 2085 },
+                    { id: 45, categoryId: 'staff', code: 'B02', name: 'B7000SUPER', price: 2085 },
+                    { id: 46, categoryId: 'staff', code: 'B03', name: '瓊斯盃7號球', price: 505 },
+                    { id: 47, categoryId: 'staff', code: 'B04', name: '瓊斯盃1號球_粉藍', price: 335 },
+                    { id: 48, categoryId: 'staff', code: 'B05', name: '瓊斯盃1號球_米藍', price: 335 },
+                    { id: 49, categoryId: 'staff', code: 'B06', name: '瓊斯盃1號球_紅藍白', price: 335 },
+                    { id: 50, categoryId: 'staff', code: 'B07', name: 'B1000PRO', price: 420 },
+                    { id: 51, categoryId: 'staff', code: 'B08', name: '足弓襪_S', price: 230 },
+                    { id: 52, categoryId: 'staff', code: 'B09', name: '足弓襪_M', price: 230 },
+                    { id: 53, categoryId: 'staff', code: 'B10', name: '足弓襪_L', price: 230 },
+                    { id: 54, categoryId: 'staff', code: 'B11', name: '(3入)足弓襪_S', price: 560 },
+                    { id: 55, categoryId: 'staff', code: 'B12', name: '(3入)足弓襪_M', price: 560 },
+                    { id: 56, categoryId: 'staff', code: 'B13', name: '(3入)足弓襪_L', price: 560 },
+                    { id: 57, categoryId: 'staff', code: 'B14', name: '運動襪_XS', price: 210 },
+                    { id: 58, categoryId: 'staff', code: 'B15', name: '運動襪_S', price: 210 },
+                    { id: 59, categoryId: 'staff', code: 'B16', name: '運動襪_M', price: 210 },
+                    { id: 60, categoryId: 'staff', code: 'B17', name: '運動襪_L', price: 210 },
+                    { id: 61, categoryId: 'staff', code: 'B18', name: '真皮鑰匙圈-棕', price: 210 },
+                    { id: 62, categoryId: 'staff', code: 'B19', name: '真皮鑰匙圈-藍', price: 210 },
+                    { id: 63, categoryId: 'staff', code: 'B20', name: '真皮鑰匙圈-灰', price: 210 },
+                    { id: 64, categoryId: 'staff', code: 'B21', name: '真皮零錢包', price: 210 },
+                    { id: 65, categoryId: 'staff', code: 'B22', name: '毛巾', price: 210 },
+                    { id: 66, categoryId: 'staff', code: 'B23', name: '壓克力收納盒', price: 335 },
+                    { id: 67, categoryId: 'staff', code: 'B24', name: '小球座', price: 35 },
+
+                    // D贈送
+                    { id: 68, categoryId: 'gift', code: 'B01', name: '贈-B7000PRO', price: 0 },
+                    { id: 69, categoryId: 'gift', code: 'B02', name: '贈-B7000SUPER', price: 0 },
+                    { id: 70, categoryId: 'gift', code: 'B03', name: '贈-瓊斯盃7號球', price: 0 },
+                    { id: 71, categoryId: 'gift', code: 'B04', name: '贈-瓊斯盃1號球_粉藍', price: 0 },
+                    { id: 72, categoryId: 'gift', code: 'B05', name: '贈-瓊斯盃1號球_米藍', price: 0 },
+                    { id: 73, categoryId: 'gift', code: 'B06', name: '贈-瓊斯盃1號球_紅藍白', price: 0 },
+                    { id: 74, categoryId: 'gift', code: 'B07', name: '贈-B1000PRO', price: 0 },
+                    { id: 75, categoryId: 'gift', code: 'B08', name: '贈-足弓襪_S', price: 0 },
+                    { id: 76, categoryId: 'gift', code: 'B09', name: '贈-足弓襪_M', price: 0 },
+                    { id: 77, categoryId: 'gift', code: 'B10', name: '贈-足弓襪_L', price: 0 },
+                    { id: 78, categoryId: 'gift', code: 'B11', name: '贈-(3入)足弓襪_S', price: 0 },
+                    { id: 79, categoryId: 'gift', code: 'B12', name: '贈-(3入)足弓襪_M', price: 0 },
+                    { id: 80, categoryId: 'gift', code: 'B13', name: '贈-(3入)足弓襪_L', price: 0 },
+                    { id: 81, categoryId: 'gift', code: 'B14', name: '贈-運動襪_XS', price: 0 },
+                    { id: 82, categoryId: 'gift', code: 'B15', name: '贈-運動襪_S', price: 0 },
+                    { id: 83, categoryId: 'gift', code: 'B16', name: '贈-運動襪_M', price: 0 },
+                    { id: 84, categoryId: 'gift', code: 'B17', name: '贈-運動襪_L', price: 0 },
+                    { id: 85, categoryId: 'gift', code: 'B18', name: '贈-真皮鑰匙圈-棕', price: 0 },
+                    { id: 86, categoryId: 'gift', code: 'B19', name: '贈-真皮鑰匙圈-藍', price: 0 },
+                    { id: 87, categoryId: 'gift', code: 'B20', name: '贈-真皮鑰匙圈-灰', price: 0 },
+                    { id: 88, categoryId: 'gift', code: 'B21', name: '贈-真皮零錢包', price: 0 },
+                    { id: 89, categoryId: 'gift', code: 'B22', name: '贈-毛巾', price: 0 },
+                    { id: 90, categoryId: 'gift', code: 'B23', name: '贈-壓克力收納盒', price: 0 },
+                    { id: 91, categoryId: 'gift', code: 'B24', name: '贈-小球座', price: 0 }
+                ]);
+
+                const cart = ref([]);
+                const orders = ref([]);
+                const newProd = ref({ code: '', name: '', price: 0, categoryId: 'group' });
+
+                const currentCategoryName = computed(() => {
+                    const cat = categories.value.find(c => c.id === activeCategory.value);
+                    return cat ? cat.name : '';
+                });
+
+                const currentProducts = computed(() => {
+                    return products.value.filter(p => p.categoryId === activeCategory.value);
+                });
+
+                const rawTotal = computed(() => {
+                    return cart.value.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+                });
+
+                const finalTotal = computed(() => {
+                    const total = rawTotal.value - (Number(discount.value) || 0);
+                    return total > 0 ? total : 0;
+                });
+
+                const changeAmount = computed(() => {
+                    if (!cashReceived.value) return 0;
+                    const change = cashReceived.value - finalTotal.value;
+                    return change > 0 ? change : 0;
+                });
+
+                const filteredOrders = computed(() => {
+                    return orders.value.filter(ord => ord.date === selectedDate.value);
+                });
+
+                const selectedDateRevenue = computed(() => {
+                    return filteredOrders.value.reduce((sum, ord) => sum + ord.total, 0);
+                });
+
+                const selectedDateCashRevenue = computed(() => {
+                    return filteredOrders.value
+                        .filter(ord => ord.payType === '現金')
+                        .reduce((sum, ord) => sum + ord.total, 0);
+                });
+
+                const selectedDateLinePayRevenue = computed(() => {
+                    return filteredOrders.value
+                        .filter(ord => ord.payType === 'Line Pay')
+                        .reduce((sum, ord) => sum + ord.total, 0);
+                });
+
+                // 單品項售出數量統計 (依貨號排列)
+                const sortedItemCounts = computed(() => {
+                    const counts = {};
+                    filteredOrders.value.forEach(ord => {
+                        ord.items.forEach(i => {
+                            if (!counts[i.code]) {
+                                counts[i.code] = { code: i.code, name: i.name, qty: 0 };
+                            }
+                            counts[i.code].qty += i.quantity;
+                        });
+                    });
+                    return Object.values(counts).sort((a, b) => a.code.localeCompare(b.code));
+                });
+
+                const addToCart = (product) => {
+                    // 驗證 A11~A19 點擊限制：如無 A01~A05 時，A11~A19 不能被點；且總數量配對限制
+                    const isA11toA19 = product.categoryId === 'group' && product.code.startsWith('A') && parseInt(product.code.replace('A', '')) >= 11 && parseInt(product.code.replace('A', '')) <= 19;
+                    
+                    if (isA11toA19) {
+                        const currentA01toA05Count = cart.value
+                            .filter(i => ['A01', 'A02', 'A03', 'A04', 'A05'].includes(i.code))
+                            .reduce((sum, i) => sum + i.quantity, 0);
+                        
+                        const currentA11toA19Count = cart.value
+                            .filter(i => {
+                                const num = parseInt(i.code.replace('A', ''));
+                                return i.categoryId === 'group' && i.code.startsWith('A') && num >= 11 && num <= 19;
+                            })
+                            .reduce((sum, i) => sum + i.quantity, 0);
+
+                        if (currentA01toA05Count === 0) {
+                            alert('【選購限制】目前購物車中沒有 A01~A05 球組，無法點選 A11~A19 選項！');
+                            return;
+                        }
+
+                        if (currentA11toA19Count >= currentA01toA05Count) {
+                            alert('【選購限制】A11~A19 的總選購數量不能超過 A01~A05 的總數量！若需增加配件請先點選更多 A01~A05 球組。');
+                            return;
+                        }
+                    }
+
+                    const existing = cart.value.find(i => i.code === product.code && i.name === product.name && i.categoryId === product.categoryId);
+                    if (existing) {
+                        existing.quantity++;
+                    } else {
+                        cart.value.push({ ...product, quantity: 1 });
+                    }
+                };
+
+                const removeFromCart = (index) => { cart.value.splice(index, 1); };
+                const clearCart = () => { cart.value = []; discount.value = 0; cashReceived.value = null; orderNote.value = ''; };
+
+                const checkout = () => {
+                    if (cart.value.length === 0) return;
+
+                    // 檢查 A01~A05 必須搭配 A11~A19 的數量對應驗證邏輯
+                    const totalA01toA05 = cart.value
+                        .filter(item => ['A01', 'A02', 'A03', 'A04', 'A05'].includes(item.code))
+                        .reduce((sum, item) => sum + item.quantity, 0);
+
+                    const totalA11toA19 = cart.value
+                        .filter(item => {
+                            const codeNum = parseInt(item.code.replace('A', ''));
+                            return item.categoryId === 'group' && item.code.startsWith('A') && codeNum >= 11 && codeNum <= 19;
+                        })
+                        .reduce((sum, item) => sum + item.quantity, 0);
+
+                    if (totalA01toA05 > 0 && totalA11toA19 < totalA01toA05) {
+                        alert(`【A套組限制】您選擇了 ${totalA01toA05} 組 A01~A05，但目前搭配的 A11~A19 配件/襪子只有 ${totalA11toA19} 個，必須對應點選足夠數量的 A11~A19 才可以結帳！`);
+                        return;
+                    }
+
+                    const now = new Date();
+                    const newOrder = {
+                        id: Math.floor(1000 + Math.random() * 9000),
+                        date: now.toISOString().split('T')[0],
+                        time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                        items: JSON.parse(JSON.stringify(cart.value)),
+                        total: finalTotal.value,
+                        payType: payType.value,
+                        note: orderNote.value,
+                        showDetails: false
+                    };
+                    orders.value.unshift(newOrder);
+                    saveData();
+                    clearCart();
+                    alert('結帳完成！');
+                };
+
+                const deleteOrder = (id) => {
+                    if (confirm('確定要刪除這筆訂單嗎？')) {
+                        orders.value = orders.value.filter(o => o.id !== id);
+                        saveData();
+                    }
+                };
+
+                const openAddProductModal = () => { showAddModal.value = true; };
+
+                const addNewProduct = () => {
+                    if (!newProd.value.name) {
+                        alert('請填寫商品名稱');
+                        return;
+                    }
+                    products.value.push({ ...newProd.value, id: Date.now() });
+                    saveData();
+                    showAddModal.value = false;
+                    newProd.value = { code: '', name: '', price: 0, categoryId: activeCategory.value };
+                    alert('商品新增成功！');
+                };
+
+                const deleteProduct = (id) => {
+                    if (confirm('確定要刪除這個商品嗎？')) {
+                        products.value = products.value.filter(p => p.id !== id);
+                        saveData();
+                    }
+                };
+
+                const saveData = () => {
+                    localStorage.setItem('jones_orders_v4', JSON.stringify(orders.value));
+                    localStorage.setItem('jones_products_v4', JSON.stringify(products.value));
+                    alert('儲存成功！商品與價格已同步更新至收銀台。');
+                };
+
+                onMounted(() => {
+                    const savedOrders = localStorage.getItem('jones_orders_v4');
+                    if (savedOrders) {
+                        orders.value = JSON.parse(savedOrders).map(o => ({ ...o, showDetails: false }));
+                    }
+                    const savedProducts = localStorage.getItem('jones_products_v4');
+                    if (savedProducts) products.value = JSON.parse(savedProducts);
+                });
+
+                return {
+                    currentView, activeCategory, payType, discount, cashReceived, orderNote, showAddModal, showItemStats,
+                    selectedDate, categories, products, cart, orders, newProd,
+                    currentCategoryName, currentProducts, finalTotal, changeAmount, filteredOrders, 
+                    selectedDateRevenue, selectedDateCashRevenue, selectedDateLinePayRevenue, sortedItemCounts,
+                    addToCart, removeFromCart, clearCart, checkout, deleteOrder, openAddProductModal, addNewProduct, deleteProduct, saveData
+                };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
